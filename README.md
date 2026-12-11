@@ -1,10 +1,10 @@
 # Orloj widget: the Prague astronomical clock on your Linux desktop
 
-A desktop widget with the astronomical dial of the **Prague Orloj** and a **planispheric
-astrolabe**, both driven by the real sky: Sun, Moon, zodiac and stars move as they do in
-the sky right now.
+A desktop widget with the astronomical dial of the **Prague Orloj**, a **planispheric
+astrolabe** and **Gleason's map**, all driven by the real sky: Sun, Moon, zodiac and stars
+move as they do in the sky right now.
 
-![Clock and astrolabe, 11 December 2026, 15:30](screenshots/orloj-astrolabe.png)
+![Clock, astrolabe and Gleason map, 11 December 2026, 15:30](screenshots/orloj-astrolabe.png)
 
 *Italiano più sotto.*
 
@@ -18,6 +18,8 @@ the sky right now.
 - as in the original clockwork, the Sun hand runs on Central European Time (no daylight saving): it reads the time on the Roman numerals. From the menu you can switch it to your computer's local time.
 
 **Astrolabe**: a plate for your latitude (almucantars every 10°, azimuths, horizon, twilight line), a rete with the ecliptic and 24 bright stars, and the rule through the Sun. The limb reads apparent solar time. Plates: Prague, Milan, Rome, London, Paris, Berlin, New York, or any place in the northern hemisphere.
+
+**Gleason map** (azimuthal equidistant projection centred on the North Pole, as on Alexander Gleason's 1892 map): coastlines, the 24-hour ring, night and twilight, the points where the Sun and the Moon are overhead, and the Sun's path today. Your place is at the top, so the Sun turns clockwise like the hands of the two dials.
 
 **Hover** over a face for a reading in words: time, Old Bohemian hour, unequal hour, Sun and Moon signs, Moon phase, sunrise and sunset, altitude and azimuth.
 
@@ -50,7 +52,7 @@ Or just run `./orloj-widget.py` without installing anything.
 ## Use
 
 - **left button**: drag it where you like (the position is remembered);
-- **right button**: clock / astrolabe / both, size, astrolabe plate, time on the Roman numerals, keep below windows, start at login.
+- **right button**: clock, astrolabe, Gleason map, clock + astrolabe or all three; side by side or stacked; size, astrolabe plate, time on the Roman numerals, keep below windows, start at login.
 
 Settings are in `~/.config/orloj-widget/config.json`. For a plate at your own place:
 
@@ -68,6 +70,7 @@ Render a PNG for any moment (no window needed):
 
 - Works on GNOME, KDE Plasma, Xfce, Cinnamon, MATE and others. On Wayland it runs through XWayland (it sets that up by itself), because only X11 lets a window stay below the others and on every workspace.
 - It redraws every 10 seconds and uses almost no CPU.
+- Coastlines: Natural Earth (public domain).
 - Accuracy: Sun about 0.01°, Moon about 0.3°. That's enough for a widget, but don't use it for navigation.
 - The Old Bohemian hour count and unequal hours follow the dial geometry, so they shift with the seasons exactly as on the real clock.
 
@@ -79,6 +82,7 @@ Widget per il desktop Linux con il **quadrante astronomico dell'Orologio di Prag
 **astrolabio**, mossi dal cielo vero: Sole, Luna, zodiaco e stelle sono dove sono adesso.
 
 - **Orologio**: giorno, aurora/crepuscolo e notte; 12 ore ineguali; anello romano; anello boemo con il 24 sul tramonto di oggi; anello dello zodiaco eccentrico; lancetta del Sole che, come nell'originale, segna l'ora dell'Europa centrale (senza ora legale) sui numeri romani; Luna con la fase vera.
+- **Mappa di Gleason**: proiezione azimutale equidistante dal Polo Nord, con notte e crepuscolo, punti dove Sole e Luna sono allo zenit e percorso del Sole di oggi.
 - **Astrolabio**: timpano per la tua latitudine, rete con eclittica e 24 stelle, regola sul Sole; il lembo segna l'ora solare vera.
 - **Passando col mouse** compare la lettura in parole (ora, ora boema, ora ineguale, segni, fase lunare, alba e tramonto).
 - **Tasto sinistro** per spostarlo, **destro** per il menu. Interfaccia in italiano se la lingua del sistema è l'italiano.

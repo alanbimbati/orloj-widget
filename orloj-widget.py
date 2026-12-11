@@ -17,14 +17,18 @@ import sys
 
 import cairo
 
-__version__ = '1.0.0'
+__version__ = '1.1.0'
 
 # ---------------------------------------------------------------- language
 IT = os.environ.get('LANGUAGE', os.environ.get('LANG', '')).lower().startswith('it')
 TXT = {
     'clock': ('Orologio di Praga', 'Prague clock'),
     'astro': ('Astrolabio', 'Astrolabe'),
-    'both': ('Entrambi', 'Both'),
+    'both': ('Orologio + astrolabio', 'Clock + astrolabe'),
+    'gleason': ('Mappa di Gleason', 'Gleason map'),
+    'all': ('Tutti e tre', 'All three'),
+    'stack': ('Disposizione', 'Layout'),
+    'h': ('Affiancati', 'Side by side'), 'v': ('In colonna', 'Stacked'),
     'size': ('Dimensione', 'Size'),
     'city': ('Timpano dell\'astrolabio', 'Astrolabe plate'),
     'roman': ('Numeri romani', 'Roman numerals'),
@@ -493,35 +497,164 @@ def astro_info(t, cfg):
                       f"Sunrise {hm(rise)}, solar noon {hm(noon)}, sunset {hm(sset)} (this computer's time)"])
 
 
+# ---------------------------------------------------------------- Gleason map (azimuthal equidistant, north pole centred)
+_LAND = None
+
+
+def land():
+    """Natural Earth coastlines, long segments densified so they bend correctly once projected"""
+    global _LAND
+    if _LAND is None:
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'land.json')) as f:
+                rings = json.load(f)['land']
+        except (OSError, ValueError, KeyError):
+            rings = []
+        _LAND = []
+        for ring in rings:
+            out = []
+            for i, (x1, y1) in enumerate(ring):
+                x2, y2 = ring[(i + 1) % len(ring)]
+                out.append((y1, x1))
+                dl = x2 - x1; n = int(max(abs(dl), abs(y2 - y1)) // 3)
+                if n > 1 and (abs(dl) < 180 or (y1 < -89 and y2 < -89)):
+                    out += [(y1 + (y2 - y1) * k / n, x1 + dl * k / n) for k in range(1, n)]
+            _LAND.append(out)
+    return _LAND
+
+
+def dest(lat, lon, brg, d):
+    f, b, c = lat * R, brg * R, d * R
+    f2 = math.asin(sin(f) * cos(c) + cos(f) * sin(c) * cos(b))
+    l2 = lon * R + atan2(sin(b) * sin(c) * cos(f), cos(c) - sin(f) * sin(f2))
+    return f2 / R, s180(l2 / R)
+
+
+def draw_gleason(cr, S, t, cfg):
+    name, lat, lon = astro_place(cfg)
+    sk = Sky(t, lat, lon)
+    u = S / 400
+    cx = cy = S / 2
+    rm = S * 0.40                       # south pole on the rim
+    # observer's meridian at the top, so the Sun turns clockwise like the hands of the dials
+    xy = lambda la, lo: (cx + rm * (90 - la) / 180 * sin((lon - lo) * R), cy - rm * (90 - la) / 180 * cos((lon - lo) * R))
+    g = (sk.lst - lon) % 360
+    sub_sun = (sk.sdec, s180(sk.sra - g)); sub_moon = (sk.mdec, s180(sk.mra - g))
+    ink, sea = rgb('#4a3b15'), rgb('#d9e4e0')
+
+    # 24-hour ring: the Sun's longitude reads apparent solar time at the observer
+    circle(cr, cx, cy, S * 0.492); fill(cr, rgb('#efe3c2'))
+    circle(cr, cx, cy, S * 0.492 - 1 * u); stroke(cr, rgb('#8a7440'), 2 * u)
+    for h in range(24):
+        th = h * 15
+        text(cr, ROMAN[h % 12], cx + S * 0.455 * sin(th * R), cy - S * 0.455 * cos(th * R), 12 * u, ink, angle=th)
+        a = (th + 7.5) * R
+        cr.move_to(cx + (rm + 3 * u) * sin(a), cy - (rm + 3 * u) * cos(a)); cr.line_to(cx + (rm + 8 * u) * sin(a), cy - (rm + 8 * u) * cos(a))
+        stroke(cr, ink, 1 * u)
+
+    cr.save(); circle(cr, cx, cy, rm); cr.clip()
+    circle(cr, cx, cy, rm); fill(cr, sea)
+    for ring in land():
+        poly(cr, [xy(la, lo) for la, lo in ring], True)
+    fill(cr, rgb('#e8d9a8'))
+    for ring in land():
+        poly(cr, [xy(la, lo) for la, lo in ring], True)
+    stroke(cr, rgb('#6b5a35'), 0.6 * u)
+    # night and twilight: caps around the antisolar point
+    anti = (-sk.sdec, s180(sub_sun[1] + 180))
+    for rad, col in ((90, rgb('#28285a', 0.28)), (72, rgb('#0a0a28', 0.32))):   # Sun below 0° and below -18°
+        poly(cr, [xy(*dest(anti[0], anti[1], b, rad)) for b in range(0, 361, 3)], True)
+        if 90 + anti[0] < rad:          # the cap holds the south pole, i.e. the whole rim
+            circle(cr, cx, cy, rm + 2)
+        cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD); fill(cr, col); cr.set_fill_rule(cairo.FILL_RULE_WINDING)
+    # grid, tropics, equator
+    grid = rgb('#50401a', 0.3)
+    for la in range(-75, 90, 15):
+        circle(cr, cx, cy, rm * (90 - la) / 180); stroke(cr, grid, 0.5 * u)
+    for lo in range(0, 360, 15):
+        cr.move_to(cx, cy); cr.line_to(*xy(-90, lo)); stroke(cr, grid, 0.5 * u)
+    for la in (EPS, 0, -EPS):
+        circle(cr, cx, cy, rm * (90 - la) / 180); stroke(cr, rgb('#a0521d'), 1.3 * u)
+    for la in (90 - EPS, -(90 - EPS)):
+        circle(cr, cx, cy, rm * (90 - la) / 180); stroke(cr, rgb('#a0521d'), 0.8 * u, [4 * u, 3 * u])
+    # today's subsolar track
+    poly(cr, [xy(*(lambda k: (k.sdec, s180(k.sra - (k.lst - lon))))(Sky(t + h * 3600, lat, lon))) for h in range(-12, 13)])
+    stroke(cr, rgb('#e8b923'), 1.4 * u)
+    cr.restore()
+    circle(cr, cx, cy, rm); stroke(cr, rgb('#6b5a35'), 1.5 * u)
+
+    o = xy(lat, lon)
+    circle(cr, o[0], o[1], 3.5 * u); fill(cr, rgb('#c0392b'))
+    if S >= 300:
+        text(cr, name, o[0] + 6 * u, o[1], 9 * u, rgb('#c0392b'), family='DejaVu Sans', align='l')
+    sp, mp = xy(*sub_sun), xy(*sub_moon)
+    moon_ball(cr, mp[0], mp[1], 6 * u, sk.elong, screen_ang(mp, sp))
+    sun_disc(cr, sp[0], sp[1], 6.5 * u)
+    return sk
+
+
+def gleason_info(t, cfg):
+    name, lat, lon = astro_place(cfg)
+    sk = Sky(t, lat, lon)
+    g = (sk.lst - lon) % 360
+    slo, mlo = s180(sk.sra - g), s180(sk.mra - g)
+    sh = eq_to_hor(sk.sdec, sk.H_sun, lat)[1]
+    ll = lambda la, lo: f"{abs(la):.1f}°{'N' if la >= 0 else 'S'} {abs(lo):.1f}°{'E' if lo >= 0 else ('O' if IT else 'W')}"
+    state = ('giorno' if sh > 0 else 'crepuscolo' if sh > -18 else 'notte') if IT else ('day' if sh > 0 else 'twilight' if sh > -18 else 'night')
+    if IT:
+        return '\n'.join(["Mappa di Gleason (proiezione azimutale equidistante)",
+                          f"Sole allo zenit in {ll(sk.sdec, slo)}",
+                          f"Luna allo zenit in {ll(sk.mdec, mlo)}",
+                          f"A {name}: {state} (Sole a {sh:+.1f}°)",
+                          "Zona scura: notte · fascia: crepuscolo · linea gialla: percorso del Sole oggi"])
+    return '\n'.join(["Gleason map (azimuthal equidistant projection)",
+                      f"Sun overhead at {ll(sk.sdec, slo)}",
+                      f"Moon overhead at {ll(sk.mdec, mlo)}",
+                      f"{name}: {state} (Sun at {sh:+.1f}°)",
+                      "Dark area: night · band: twilight · yellow line: the Sun's path today"])
+
+
 # ---------------------------------------------------------------- layout shared by window and PNG export
 GAP = 0.04
 
 
+MODES = {'clock': ['clock'], 'astro': ['astro'], 'gleason': ['gleason'], 'both': ['clock', 'astro'],
+         'all': ['clock', 'astro', 'gleason']}
+DRAW = {'clock': draw_clock, 'astro': draw_astro, 'gleason': draw_gleason}
+INFO = {'clock': clock_info, 'astro': astro_info, 'gleason': gleason_info}
+
+
 def layout(cfg):
-    S, mode = int(cfg.get('size', 360)), cfg.get('mode', 'clock')
-    faces = {'clock': ['clock'], 'astro': ['astro'], 'both': ['clock', 'astro']}[mode]
-    W = int(S * len(faces) + S * GAP * (len(faces) - 1))
-    return S, faces, W, S
+    """size of one face, the faces, and the window width and height"""
+    S, faces = int(cfg.get('size', 360)), MODES.get(cfg.get('mode', 'clock'), ['clock'])
+    L = int(S * len(faces) + S * GAP * (len(faces) - 1))
+    return (S, faces, S, L) if cfg.get('stack') == 'v' else (S, faces, L, S)
+
+
+def origin(cfg, i):
+    S = int(cfg.get('size', 360)); o = i * S * (1 + GAP)
+    return (0, o) if cfg.get('stack') == 'v' else (o, 0)
 
 
 def paint(cr, cfg, t):
     S, faces, W, H = layout(cfg)
     for i, f in enumerate(faces):
-        cr.save(); cr.translate(i * S * (1 + GAP), 0)
-        (draw_clock if f == 'clock' else draw_astro)(cr, S, t, cfg)
+        cr.save(); cr.translate(*origin(cfg, i))
+        DRAW[f](cr, S, t, cfg)
         cr.restore()
 
 
-def face_at(cfg, x):
+def face_at(cfg, x, y):
     S, faces, W, H = layout(cfg)
-    return faces[min(len(faces) - 1, int(x // (S * (1 + GAP))))]
+    p = y if cfg.get('stack') == 'v' else x
+    return faces[min(len(faces) - 1, int(p // (S * (1 + GAP))))]
 
 
 # ---------------------------------------------------------------- config
 CONF_DIR = os.path.join(os.environ.get('XDG_CONFIG_HOME', os.path.expanduser('~/.config')), 'orloj-widget')
 CONF = os.path.join(CONF_DIR, 'config.json')
 AUTOSTART = os.path.join(os.environ.get('XDG_CONFIG_HOME', os.path.expanduser('~/.config')), 'autostart', 'orloj-widget.desktop')
-DEFAULTS = {'mode': 'clock', 'size': 360, 'city': 'praga', 'roman': 'cet', 'below': True, 'x': None, 'y': None,
+DEFAULTS = {'mode': 'clock', 'size': 360, 'city': 'praga', 'roman': 'cet', 'stack': 'h', 'below': True, 'x': None, 'y': None,
             'name': 'Praga', 'lat': 50.09, 'lon': 14.42}
 
 
@@ -595,19 +728,19 @@ def run_widget(cfg):
         try:   # clicks pass through the transparent corners (needs python3-gi-cairo)
             rects, step = [], max(2, S // 60)
             for i in range(len(faces)):
-                cx0, r = i * S * (1 + GAP) + S / 2, S * 0.492
+                ox, oy = origin(cfg, i); r = S * 0.492
                 for y in range(0, S, step):
                     yy = abs(y + step / 2 - S / 2)
                     if yy >= r: continue
                     hw = math.sqrt(r * r - yy * yy)
-                    rects.append(cairo.RectangleInt(int(cx0 - hw), y, int(2 * hw) + 1, step))
+                    rects.append(cairo.RectangleInt(int(ox + S / 2 - hw), int(oy + y), int(2 * hw) + 1, step))
             win.input_shape_combine_region(cairo.Region(rects))
         except (ImportError, TypeError, KeyError):
             pass
 
     def on_tooltip(w, x, y, kb, tip):
         t = dt.datetime.now().timestamp()
-        tip.set_text(clock_info(t, cfg) if face_at(cfg, x) == 'clock' else astro_info(t, cfg))
+        tip.set_text(INFO[face_at(cfg, x, y)](t, cfg))
         return True
 
     def set_and_save(**kw):
@@ -632,8 +765,11 @@ def run_widget(cfg):
         def sub(label):
             it = Gtk.MenuItem(label=label); s = Gtk.Menu(); it.set_submenu(s); m.append(it); return s
 
-        for k in ('clock', 'astro', 'both'):
+        for k in MODES:
             radio(T(k), cfg['mode'] == k, lambda k=k: set_and_save(mode=k))
+        s = sub(T('stack'))
+        for k in ('h', 'v'):
+            radio(T(k), cfg.get('stack', 'h') == k, lambda k=k: set_and_save(stack=k), s)
         m.append(Gtk.SeparatorMenuItem())
         s = sub(T('size'))
         for k, v in (('small', 240), ('medium', 360), ('large', 480), ('huge', 640)):
@@ -700,7 +836,8 @@ def export_png(path, cfg, t):
 
 def main():
     ap = argparse.ArgumentParser(description='Prague astronomical clock and astrolabe desktop widget')
-    ap.add_argument('--mode', choices=['clock', 'astro', 'both'])
+    ap.add_argument('--mode', choices=list(MODES))
+    ap.add_argument('--stack', choices=['h', 'v'], help='faces side by side or stacked')
     ap.add_argument('--size', type=int)
     ap.add_argument('--city', choices=list(CITIES) + ['custom'])
     ap.add_argument('--lat', type=float, help='custom astrolabe latitude (northern hemisphere)')
@@ -711,14 +848,14 @@ def main():
     ap.add_argument('--version', action='version', version=__version__)
     a = ap.parse_args()
     cfg = load_conf()
-    for k in ('mode', 'size', 'city', 'lat', 'lon', 'name'):
+    for k in ('mode', 'stack', 'size', 'city', 'lat', 'lon', 'name'):
         if getattr(a, k) is not None: cfg[k] = getattr(a, k)
     if a.lat is not None and a.city is None: cfg['city'] = 'custom'
     if a.png:
         t = dt.datetime.fromisoformat(a.time).timestamp() if a.time else dt.datetime.now().timestamp()
         export_png(a.png, cfg, t)
         return
-    if any(getattr(a, k) is not None for k in ('mode', 'size', 'city', 'lat')): save_conf(cfg)
+    if any(getattr(a, k) is not None for k in ('mode', 'stack', 'size', 'city', 'lat')): save_conf(cfg)
     run_widget(cfg)
 
 

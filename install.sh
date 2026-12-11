@@ -27,7 +27,7 @@ fi
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$DIR" "$DATA/applications" "$CONF/autostart"
-cp "$SRC/orloj-widget.py" "$SRC/orloj-widget.png" "$DIR/"
+cp "$SRC/orloj-widget.py" "$SRC/orloj-widget.png" "$SRC/land.json" "$DIR/"
 chmod +x "$DIR/orloj-widget.py"
 
 cat > "$APP" <<EOF
