@@ -17,7 +17,7 @@ import sys
 
 import cairo
 
-__version__ = '1.1.0'
+__version__ = '1.2.0'
 
 # ---------------------------------------------------------------- language
 IT = os.environ.get('LANGUAGE', os.environ.get('LANG', '')).lower().startswith('it')
@@ -30,7 +30,8 @@ TXT = {
     'stack': ('Disposizione', 'Layout'),
     'h': ('Affiancati', 'Side by side'), 'v': ('In colonna', 'Stacked'),
     'size': ('Dimensione', 'Size'),
-    'city': ('Timpano dell\'astrolabio', 'Astrolabe plate'),
+    'city': ('Luogo (astrolabio e mappa)', 'Place (astrolabe and map)'),
+    'here': ('Posizione attuale', 'Current location'),
     'roman': ('Numeri romani', 'Roman numerals'),
     'cet': ('Ora dell\'Europa centrale (come l\'originale)', 'Central European Time (as the original)'),
     'local': ('Ora locale di questo PC', 'This computer\'s local time'),
@@ -399,11 +400,60 @@ CITIES = {'praga': ('Praga' if IT else 'Prague', 50.09, 14.42), 'milano': ('Mila
           'new_york': ('New York', 40.71, -74.01)}
 
 
+def _iso6709(c):
+    """'+4154+01229' -> (41.9, 12.48)"""
+    i = max(c.rfind('+'), c.rfind('-'))
+    out = []
+    for part, deg in ((c[:i], 2), (c[i:], 3)):
+        sign, d = (-1 if part[0] == '-' else 1), part[1:]
+        v = int(d[:deg]) + int(d[deg:deg + 2]) / 60 + (int(d[deg + 2:deg + 4]) / 3600 if len(d) > deg + 2 else 0)
+        out.append(sign * v)
+    return tuple(out)
+
+
+def tz_place():
+    """main city of the system time zone, from the tz database: offline and private"""
+    tz = os.environ.get('TZ', '').lstrip(':')
+    if not tz:
+        try:
+            tz = os.path.realpath('/etc/localtime').split('zoneinfo/', 1)[1]
+        except IndexError:
+            try:
+                with open('/etc/timezone') as f: tz = f.read().strip()
+            except OSError:
+                tz = ''
+    for tab in ('/usr/share/zoneinfo/zone1970.tab', '/usr/share/zoneinfo/zone.tab'):
+        try:
+            with open(tab) as f:
+                for line in f:
+                    p = line.split('\t')
+                    if len(p) >= 3 and not line.startswith('#') and p[2].strip() == tz:
+                        la, lo = _iso6709(p[1])
+                        return {'name': tz.split('/')[-1].replace('_', ' '), 'lat': la, 'lon': lo, 'src': 'tz'}
+        except OSError:
+            pass
+    return None
+
+
+HERE_LABEL = 'Qui' if IT else 'Here'
+
+
 def astro_place(cfg):
-    c = cfg.get('city', 'praga')
+    c = cfg.get('city', 'here')
+    if c == 'here':
+        h = cfg.get('here') or tz_place()
+        if not h: return CITIES['praga']
+        return h['name'], max(1.0, min(89.0, float(h['lat']))), float(h['lon'])
     if c == 'custom':
         return cfg.get('name', '?'), max(1.0, min(89.0, float(cfg.get('lat', 50)))), float(cfg.get('lon', 14))
     return CITIES.get(c, CITIES['praga'])
+
+
+def here_source(cfg):
+    h = cfg.get('here') or {}
+    if h.get('src') == 'geoclue':
+        return 'posizione del sistema' if IT else 'system location'
+    return 'dal fuso orario' if IT else 'from the time zone'
 
 
 def draw_astro(cr, S, t, cfg):
@@ -654,7 +704,7 @@ def face_at(cfg, x, y):
 CONF_DIR = os.path.join(os.environ.get('XDG_CONFIG_HOME', os.path.expanduser('~/.config')), 'orloj-widget')
 CONF = os.path.join(CONF_DIR, 'config.json')
 AUTOSTART = os.path.join(os.environ.get('XDG_CONFIG_HOME', os.path.expanduser('~/.config')), 'autostart', 'orloj-widget.desktop')
-DEFAULTS = {'mode': 'clock', 'size': 360, 'city': 'praga', 'roman': 'cet', 'stack': 'h', 'below': True, 'x': None, 'y': None,
+DEFAULTS = {'mode': 'clock', 'size': 360, 'city': 'here', 'roman': 'cet', 'stack': 'h', 'below': True, 'x': None, 'y': None,
             'name': 'Praga', 'lat': 50.09, 'lon': 14.42}
 
 
@@ -775,6 +825,9 @@ def run_widget(cfg):
         for k, v in (('small', 240), ('medium', 360), ('large', 480), ('huge', 640)):
             radio(f"{T(k)} ({v} px)", int(cfg['size']) == v, lambda v=v: set_and_save(size=v), s)
         s = sub(T('city'))
+        nm, la, lo = astro_place(dict(cfg, city='here'))
+        radio(f"{T('here')}: {nm} ({la:.1f}°, {here_source(cfg)})", cfg['city'] == 'here', lambda: set_and_save(city='here'), s)
+        s.append(Gtk.SeparatorMenuItem())
         for k, (nm, la, lo) in CITIES.items():
             radio(f"{nm} ({la:.1f}°)", cfg['city'] == k, lambda k=k: set_and_save(city=k), s)
         radio(f"{T('custom')}: {cfg.get('name')} ({float(cfg.get('lat', 0)):.1f}°)", cfg['city'] == 'custom',
@@ -821,6 +874,23 @@ def run_widget(cfg):
     if cfg.get('x') is not None: win.move(int(cfg['x']), int(cfg['y']))
     apply_size()
     GLib.timeout_add_seconds(10, refresh)
+
+    # precise position from GeoClue when the system allows it (GNOME: Settings > Privacy > Location);
+    # otherwise the time-zone city stays
+    def located(src, res):
+        try:
+            win._geo = Geoclue.Simple.new_finish(res)
+            loc = win._geo.get_location()
+            cfg['here'] = {'name': HERE_LABEL, 'lat': round(loc.props.latitude, 3), 'lon': round(loc.props.longitude, 3), 'src': 'geoclue'}
+            save_conf(cfg); refresh()
+        except GLib.Error:
+            pass
+    try:
+        gi.require_version('Geoclue', '2.0')
+        from gi.repository import Geoclue
+        Geoclue.Simple.new('orloj-widget', Geoclue.AccuracyLevel.CITY, None, located)
+    except (ValueError, ImportError):
+        pass
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, Gtk.main_quit)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, Gtk.main_quit)
     Gtk.main()
@@ -839,7 +909,7 @@ def main():
     ap.add_argument('--mode', choices=list(MODES))
     ap.add_argument('--stack', choices=['h', 'v'], help='faces side by side or stacked')
     ap.add_argument('--size', type=int)
-    ap.add_argument('--city', choices=list(CITIES) + ['custom'])
+    ap.add_argument('--city', choices=['here'] + list(CITIES) + ['custom'])
     ap.add_argument('--lat', type=float, help='custom astrolabe latitude (northern hemisphere)')
     ap.add_argument('--lon', type=float, help='custom astrolabe longitude, east positive')
     ap.add_argument('--name', help='custom place name')

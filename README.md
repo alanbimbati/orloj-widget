@@ -17,7 +17,9 @@ move as they do in the sky right now.
 - the eccentric **zodiac ring** turning with sidereal time, the golden **Sun hand**, the **Moon** with its true phase, and the star pointer;
 - as in the original clockwork, the Sun hand runs on Central European Time (no daylight saving): it reads the time on the Roman numerals. From the menu you can switch it to your computer's local time.
 
-**Astrolabe**: a plate for your latitude (almucantars every 10°, azimuths, horizon, twilight line), a rete with the ecliptic and 24 bright stars, and the rule through the Sun. The limb reads apparent solar time. Plates: Prague, Milan, Rome, London, Paris, Berlin, New York, or any place in the northern hemisphere.
+**Astrolabe**: a plate for your current location (see below) (almucantars every 10°, azimuths, horizon, twilight line), a rete with the ecliptic and 24 bright stars, and the rule through the Sun. The limb reads apparent solar time. Plates: Prague, Milan, Rome, London, Paris, Berlin, New York, or any place in the northern hemisphere.
+
+**Where you are**: the astrolabe and the Gleason map follow your current location. With location services on (GNOME: Settings → Privacy → Location) the widget asks GeoClue. Otherwise it uses the main city of your time zone, from the tz database on your computer, offline and without sending anything. The Prague clock always stays in Prague.
 
 **Gleason map** (azimuthal equidistant projection centred on the North Pole, as on Alexander Gleason's 1892 map): coastlines, the 24-hour ring, night and twilight, the points where the Sun and the Moon are overhead, and the Sun's path today. Your place is at the top, so the Sun turns clockwise like the hands of the two dials.
 
@@ -83,6 +85,7 @@ Widget per il desktop Linux con il **quadrante astronomico dell'Orologio di Prag
 
 - **Orologio**: giorno, aurora/crepuscolo e notte; 12 ore ineguali; anello romano; anello boemo con il 24 sul tramonto di oggi; anello dello zodiaco eccentrico; lancetta del Sole che, come nell'originale, segna l'ora dell'Europa centrale (senza ora legale) sui numeri romani; Luna con la fase vera.
 - **Mappa di Gleason**: proiezione azimutale equidistante dal Polo Nord, con notte e crepuscolo, punti dove Sole e Luna sono allo zenit e percorso del Sole di oggi.
+- **Astrolabio e mappa** seguono la posizione attuale (GeoClue se la localizzazione è attiva, altrimenti la città del fuso orario); l'orologio resta su Praga.
 - **Astrolabio**: timpano per la tua latitudine, rete con eclittica e 24 stelle, regola sul Sole; il lembo segna l'ora solare vera.
 - **Passando col mouse** compare la lettura in parole (ora, ora boema, ora ineguale, segni, fase lunare, alba e tramonto).
 - **Tasto sinistro** per spostarlo, **destro** per il menu. Interfaccia in italiano se la lingua del sistema è l'italiano.
